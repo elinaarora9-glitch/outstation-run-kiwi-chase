@@ -1,0 +1,25 @@
+{
+  "name": "OUTSTATION RUN: Kiwi Chase",
+  "short_name": "OutStation Run",
+  "description": "5-member relay endless runner through Indian Railways stations while streaming OutStation on Spotify and outrunning Kiwi the black cat!",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070913",
+  "theme_color": "#FF1E8E",
+  "categories": ["games", "music", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

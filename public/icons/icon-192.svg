@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070913" />
+      <stop offset="50%" stop-color="#1E0B36" />
+      <stop offset="100%" stop-color="#FF1E8E" />
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="42" fill="url(#bg)" />
+  <!-- Kiwi Cat Head & Ears -->
+  <polygon points="44,82 32,28 78,60" fill="#0B0D13" stroke="#00FF66" stroke-width="4" />
+  <polygon points="148,82 160,28 114,60" fill="#0B0D13" stroke="#00FF66" stroke-width="4" />
+  <circle cx="96" cy="105" r="54" fill="#0B0D13" stroke="#00FF66" stroke-width="4" />
+  <!-- Glowing Emerald Eyes -->
+  <ellipse cx="74" cy="98" rx="14" ry="10" fill="#00FF66" />
+  <ellipse cx="118" cy="98" rx="14" ry="10" fill="#00FF66" />
+  <ellipse cx="74" cy="98" rx="4" ry="8" fill="#041A0B" />
+  <ellipse cx="118" cy="98" rx="4" ry="8" fill="#041A0B" />
+  <!-- OutStation Badge -->
+  <rect x="36" y="148" width="120" height="26" rx="13" fill="#FF6B00" />
+  <text x="96" y="166" font-family="sans-serif" font-weight="900" font-size="15" fill="#FFFFFF" text-anchor="middle">OUTSTATION</text>
+</svg>

@@ -1,0 +1,17 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+tsconfig.tsbuildinfo
+passenger-run.html
+public/passenger-run.html
+
+# Vercel & local environment secrets (NEVER commit secrets)
+.vercel/
+.env
+.env.*
+*.tmp
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log

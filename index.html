@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#F4EAD5" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="author" content="Elina Arora" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="description"
+      content="Play OUTSTATION RUN: Kiwi Chase — a free 3D Indian Railways endless runner fan game made by Elina Arora for OutStation fans. Run across 7 iconic Indian railway zones with Shayan, Hemaang, Bhuvan, Mashaal & Kurien while escaping Kiwi and streaming You Are Now Heading: OutStation on Spotify!"
+    />
+    <meta
+      name="keywords"
+      content="OutStation Run, Kiwi Chase, OutStation game, OutStation band, Indian Railways endless runner, Shayan Pattem, Hemaang Pratap Singh, Bhuvan Shetty, Mashaal Shaikh, Kurien Sebastian, You Are Now Heading OutStation, Elina Arora"
+    />
+    <link rel="canonical" href="https://outstation-run-kiwi-chase.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="OUTSTATION RUN: Kiwi Chase" />
+    <meta property="og:title" content="OUTSTATION RUN: Kiwi Chase • 3D Indian Railways Endless Runner" />
+    <meta
+      property="og:description"
+      content="Run through 7 Indian Railways zones as Shayan, Hemaang, Bhuvan, Mashaal & Kurien while escaping Kiwi and streaming all 12 songs of You Are Now Heading: OutStation! Made by Elina Arora."
+    />
+    <meta property="og:url" content="https://outstation-run-kiwi-chase.vercel.app/" />
+    <meta property="og:image" content="https://outstation-run-kiwi-chase.vercel.app/art/title_train_poster.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="OUTSTATION RUN: Kiwi Chase • 3D Indian Railways Endless Runner" />
+    <meta
+      name="twitter:description"
+      content="Free 3D Indian Railways endless runner fan game for OutStation fans. Compete on the global Indian States leaderboard! Made by Elina Arora."
+    />
+    <meta name="twitter:image" content="https://outstation-run-kiwi-chase.vercel.app/art/title_train_poster.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "OUTSTATION RUN: Kiwi Chase",
+        "url": "https://outstation-run-kiwi-chase.vercel.app/",
+        "image": "https://outstation-run-kiwi-chase.vercel.app/art/title_train_poster.jpg",
+        "description": "Free 3D Indian Railways endless runner web game created by Elina Arora for OutStation fans, featuring 5 playable band members, 7 Indian railway zones, global leaderboard, and all 12 songs from You Are Now Heading: OutStation.",
+        "genre": ["Endless Runner", "Arcade", "Music Game"],
+        "playMode": "SinglePlayer",
+        "applicationCategory": "Game",
+        "operatingSystem": "Web Browser, Android, iOS, Windows, macOS",
+        "author": {
+          "@type": "Person",
+          "name": "Elina Arora"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "INR"
+        }
+      }
+    </script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon-192.svg" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
+    <!-- Google Fonts: Rozha One (Vintage Indian Poster Serif), Eczar (Devanagari/Latin Heritage), Space Mono (Railway Ticket Stamp) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Eczar:wght@600;700;800&family=Rozha+One&family=Space+Mono:wght@700&display=swap"
+      rel="stylesheet"
+    />
+    <title>OUTSTATION RUN: Kiwi Chase • भारतीय रेल संगीत यात्रा</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <main style="max-width:720px;margin:2rem auto;padding:1.5rem;font-family:sans-serif;color:#2B1810;background:#F4EAD5;">
+        <h1>OUTSTATION RUN: Kiwi Chase — Indian Railways 3D Endless Runner</h1>
+        <p>
+          Play OUTSTATION RUN: Kiwi Chase, a free 3D Indian Railways endless runner web game made by
+          Elina Arora for OutStation fans. Run across 7 iconic Indian railway zones — New Delhi
+          Junction, Rail Yard, Rural Track, Riverside Bridge, Mountain Tunnel, City Outskirts, and
+          Grand Metro Terminal — with Shayan Pattem, Hemaang Pratap Singh, Bhuvan Shetty, Mashaal
+          Shaikh, and Kurien Sebastian while escaping Kiwi and streaming all 12 songs from
+          <em>You Are Now Heading: OutStation</em> on Spotify.
+        </p>
+        <p>
+          Unofficial, non-commercial project made by Elina Arora. Not affiliated with or endorsed by
+          OutStation, Visva Records, Republic Records, or UMG. All trademarks &amp; media belong to
+          their respective owners.
+        </p>
+        <p>Please enable JavaScript in your browser to play OUTSTATION RUN: Kiwi Chase.</p>
+      </main>
+    </noscript>
+    <script>
+      // Immediately purge any stale PWA CacheStorage (e.g. outstation-run-kiwi-chase-v1)
+      // and update/unregister old service workers so Vercel redeployments never load dead asset hashes!
+      (function () {
+        try {
+          if ('caches' in window) {
+            caches.keys().then(function (keys) {
+              keys.forEach(function (k) {
+                if (k !== 'outstation-run-kiwi-chase-v4') {
+                  caches.delete(k);
+                }
+              });
+            });
+          }
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              regs.forEach(function (r) {
+                r.update();
+              });
+            });
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

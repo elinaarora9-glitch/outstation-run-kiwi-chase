@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://outstation-run-kiwi-chase.vercel.app/sitemap.xml

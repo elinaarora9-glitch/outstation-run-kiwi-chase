@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg512" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070913" />
+      <stop offset="50%" stop-color="#1E0B36" />
+      <stop offset="100%" stop-color="#FF1E8E" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg512)" />
+  <polygon points="118,218 86,74 208,160" fill="#0B0D13" stroke="#00FF66" stroke-width="10" />
+  <polygon points="394,218 426,74 304,160" fill="#0B0D13" stroke="#00FF66" stroke-width="10" />
+  <circle cx="256" cy="280" r="144" fill="#0B0D13" stroke="#00FF66" stroke-width="10" />
+  <ellipse cx="198" cy="262" rx="36" ry="26" fill="#00FF66" />
+  <ellipse cx="314" cy="262" rx="36" ry="26" fill="#00FF66" />
+  <ellipse cx="198" cy="262" rx="10" ry="21" fill="#041A0B" />
+  <ellipse cx="314" cy="262" rx="10" ry="21" fill="#041A0B" />
+  <rect x="96" y="395" width="320" height="68" rx="34" fill="#FF6B00" />
+  <text x="256" y="441" font-family="sans-serif" font-weight="900" font-size="40" fill="#FFFFFF" text-anchor="middle">OUTSTATION</text>
+</svg>
