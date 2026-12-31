@@ -9,6 +9,8 @@ import {
   Check,
   Sparkles,
   CheckCircle2,
+  Users,
+  Zap,
 } from 'lucide-react';
 import {
   useGameStore,
@@ -17,6 +19,8 @@ import {
 } from '../../state/gameStore';
 import { STATION_ZONES } from '../../config/themes';
 import { generateInstagramStoryScoreCard } from '../../services/scoreCardGenerator';
+import { triggerTeamRunStart } from '../../services/teamService';
+import { getOrCreatePlayerIdentity } from '../../services/leaderboardService';
 import { LotusCrownSVG, GoldenTTTCoinIcon } from './LotusPosterFrame';
 
 /**
@@ -40,6 +44,17 @@ export const GameOverModal: React.FC = () => {
   const [copiedChallenge, setCopiedChallenge] = useState(false);
   const [showStoryPreview, setShowStoryPreview] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
+  const [syncingSquadRestart, setSyncingSquadRestart] = useState(false);
+
+  const activeTeam = state.activeTeam;
+  const myPlayerId = getOrCreatePlayerIdentity().playerId;
+  const aliveTeammates = (activeTeam?.members || []).filter(
+    (m) => m.playerId !== myPlayerId && m.isRunning && m.isAlive
+  );
+  const maxAliveMateDist = aliveTeammates.reduce(
+    (maxD, m) => Math.max(maxD, m.distanceM || 0),
+    0
+  );
 
   const finalScore = Math.floor(state.score);
   const formattedScore = String(Math.max(0, finalScore)).padStart(6, '0');
@@ -78,8 +93,32 @@ export const GameOverModal: React.FC = () => {
   const handleRestartWithTransition = () => {
     setIsRestarting(true);
     setTimeout(() => {
-      state.startGame();
+      if (activeTeam) {
+        // Rejoin the EXACT SAME squad railway track & catch up right behind alive teammates!
+        const catchUpDistanceM =
+          aliveTeammates.length > 0 ? Math.max(0, maxAliveMateDist - 6) : 0;
+        state.startGame({
+          runSeed: activeTeam.runSeed,
+          startZoneIndex: activeTeam.startZoneIndex,
+          catchUpDistanceM,
+        });
+      } else {
+        state.startGame();
+      }
     }, 220);
+  };
+
+  const handleRestartWholeSquadTogether = async () => {
+    if (!activeTeam || syncingSquadRestart) return;
+    setSyncingSquadRestart(true);
+    const res = await triggerTeamRunStart({
+      code: activeTeam.code,
+      memberName: activeMember.name,
+    });
+    setSyncingSquadRestart(false);
+    if (res.team) {
+      state.setActiveTeam(res.team);
+    }
   };
 
   const handleDownloadStoryCard = () => {
@@ -251,16 +290,85 @@ export const GameOverModal: React.FC = () => {
             </div>
           </div>
 
+          {/* LIVE TEAM SQUAD SYNC CARD (Shown when in a Squad so death NEVER desyncs teammates!) */}
+          {activeTeam && (
+            <div className="mt-3 p-2.5 rounded-xl bg-[#1A1615] border-2 border-[#00FF66] text-white space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-poster text-[#00FF66] uppercase flex items-center gap-1">
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{activeTeam.name} • LIVE SQUAD SYNC</span>
+                </span>
+                <span className="font-ticket font-bold text-amber-300">
+                  TOTAL: {activeTeam.combinedRunScore.toLocaleString()}
+                </span>
+              </div>
+
+              <div className="space-y-1 max-h-24 overflow-y-auto">
+                {activeTeam.members.map((m) => (
+                  <div
+                    key={m.playerId}
+                    className="flex items-center justify-between text-[10px] font-ticket bg-white/5 rounded-lg px-2 py-1"
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0 truncate">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          m.isRunning && m.isAlive
+                            ? 'bg-[#00FF66] animate-ping'
+                            : 'bg-rose-400'
+                        }`}
+                      />
+                      <span className="truncate font-bold">{m.playerName}</span>
+                      <span className="text-[9px] text-slate-400">
+                        {m.isRunning && m.isAlive ? 'RUNNING' : 'CAUGHT'}
+                      </span>
+                    </span>
+                    <span className="text-amber-300 font-bold shrink-0">
+                      {m.currentScore.toLocaleString()} • {m.distanceM}m
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={handleRestartWithTransition}
+                  className="py-2 px-3 rounded-xl bg-[#00FF66] hover:bg-[#1ed760] text-slate-950 font-poster text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5 fill-slate-950" />
+                  <span>
+                    {aliveTeammates.length > 0
+                      ? 'REJOIN SQUAD LIVE'
+                      : 'RUN SAME TRACK AGAIN'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={syncingSquadRestart}
+                  onClick={() => void handleRestartWholeSquadTogether()}
+                  className="py-2 px-3 rounded-xl bg-[#F2B705] hover:bg-[#E0A800] disabled:opacity-50 text-slate-950 font-poster text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Play className="w-3.5 h-3.5 fill-[#C83E2B]" />
+                  <span>
+                    {syncingSquadRestart ? 'SYNCING...' : 'RESTART SQUAD (3s)'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Blueprint Mustard-Gold Rounded Pill Buttons: "▶ RESTART" & "🏠 MAIN MENU" */}
           <div className="mt-3 space-y-2">
-            <button
-              type="button"
-              onClick={handleRestartWithTransition}
-              className="w-full py-2.5 px-5 rounded-xl bg-[#F2B705] hover:bg-[#E0A800] border-[2.5px] border-[#2B1810] shadow-[3px_3px_0px_#2B1810] flex items-center justify-center gap-2.5 transition-transform active:translate-x-0.5 active:translate-y-0.5"
-            >
-              <Play className="w-5 h-5 fill-[#C83E2B] text-[#2B1810]" />
-              <span className="font-poster text-xl text-[#2B1810] tracking-wide">RESTART</span>
-            </button>
+            {!activeTeam && (
+              <button
+                type="button"
+                onClick={handleRestartWithTransition}
+                className="w-full py-2.5 px-5 rounded-xl bg-[#F2B705] hover:bg-[#E0A800] border-[2.5px] border-[#2B1810] shadow-[3px_3px_0px_#2B1810] flex items-center justify-center gap-2.5 transition-transform active:translate-x-0.5 active:translate-y-0.5"
+              >
+                <Play className="w-5 h-5 fill-[#C83E2B] text-[#2B1810]" />
+                <span className="font-poster text-xl text-[#2B1810] tracking-wide">RESTART</span>
+              </button>
+            )}
 
             <button
               type="button"

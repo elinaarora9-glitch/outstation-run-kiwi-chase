@@ -608,6 +608,11 @@ export default async function handler(req: any, res: any) {
                 updated_at = NOW()
             WHERE code = ${code}
           `;
+          await postTeamSystemChat(
+            sql,
+            code,
+            `🐾 ${playerName} got caught by Kiwi at ${distanceM}m (${currentScore.toLocaleString()} pts)! They can rejoin live or restart together.`
+          );
         } else {
           await sql`UPDATE teams SET updated_at = NOW() WHERE code = ${code}`;
         }

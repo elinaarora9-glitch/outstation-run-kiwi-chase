@@ -168,7 +168,11 @@ interface GameStoreState {
   setTeamCountdownSec: (sec: number) => void;
   setPendingInviteTeamCode: (code: string | null) => void;
   selectStartingMember: (index: number) => void;
-  startGame: (sharedTrack?: { runSeed?: number; startZoneIndex?: number }) => void;
+  startGame: (sharedTrack?: {
+    runSeed?: number;
+    startZoneIndex?: number;
+    catchUpDistanceM?: number;
+  }) => void;
   pauseGame: () => void;
   resumeGame: () => void;
   endGame: () => void;
@@ -472,16 +476,27 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       m.id === 'm_single_50' && !m.completed ? { ...m, progress: 0 } : m
     );
 
-    // Choose starting map:
-    // 1. If launching a synchronized Team Squad Run, EVERY teammate uses the exact same startZoneIndex & runSeed!
+    // Choose starting map & shared seed:
+    // 1. If explicit sharedTrack OR player is in an active Team Squad, ALWAYS stay locked on the squad's
+    //    exact shared startZoneIndex & runSeed so teammates never desync onto different tracks!
     // 2. Else if user explicitly clicked a zone in the lobby, start in that zone.
     // 3. Otherwise pick a fresh random starting map different from the previous run.
+    const effectiveShared =
+      sharedTrack ||
+      (state.activeTeam
+        ? {
+            runSeed: state.activeTeam.runSeed,
+            startZoneIndex: state.activeTeam.startZoneIndex,
+          }
+        : undefined);
+
     let startZoneIndex = STATION_ZONES.findIndex((z) => z.id === state.currentZoneId);
     if (startZoneIndex < 0) startZoneIndex = 0;
 
-    if (typeof sharedTrack?.startZoneIndex === 'number') {
+    if (typeof effectiveShared?.startZoneIndex === 'number') {
       startZoneIndex =
-        ((Math.floor(sharedTrack.startZoneIndex) % STATION_ZONES.length) + STATION_ZONES.length) %
+        ((Math.floor(effectiveShared.startZoneIndex) % STATION_ZONES.length) +
+          STATION_ZONES.length) %
         STATION_ZONES.length;
     } else if (!state.hasUserSelectedZone) {
       const candidateIndices = STATION_ZONES.map((_, i) => i).filter(
@@ -491,17 +506,20 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         candidateIndices[Math.floor(Math.random() * candidateIndices.length)] ?? 0;
     }
 
-    const startZoneCfg = STATION_ZONES[startZoneIndex] || STATION_ZONES[0];
+    const catchUpDist = Math.max(0, Math.floor(effectiveShared?.catchUpDistanceM || 0));
+    const currentZoneAtDistIdx =
+      (startZoneIndex + Math.floor(catchUpDist / 140)) % STATION_ZONES.length;
+    const startZoneCfg = STATION_ZONES[currentZoneAtDistIdx] || STATION_ZONES[0];
     const nextRunSeed =
-      typeof sharedTrack?.runSeed === 'number' && sharedTrack.runSeed > 0
-        ? Math.floor(sharedTrack.runSeed)
+      typeof effectiveShared?.runSeed === 'number' && effectiveShared.runSeed > 0
+        ? Math.floor(effectiveShared.runSeed)
         : state.runSeed + 1 + Math.floor(Math.random() * 10000);
 
     set({
       screen: 'playing',
       activeModal: 'none',
       score: 0,
-      distanceM: 0,
+      distanceM: catchUpDist,
       runTimeSec: 0,
       collisionFreeTimeSec: 0,
       notesCollected: 0,
@@ -532,7 +550,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         chai_speed: 0,
         headphones_magnet: 0,
         pick_multiplier: 0,
-        shield_powerup: 0,
+        // Brief 3s safety shield when rejoining a live squad mid-run so you never spawn directly into an obstacle
+        shield_powerup: catchUpDist > 0 ? 3 : 0,
       },
       dailyMissions: refreshedMissions,
       currentZoneId: startZoneCfg.id,

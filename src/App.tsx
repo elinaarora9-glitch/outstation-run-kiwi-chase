@@ -222,8 +222,8 @@ export const App: React.FC = () => {
     };
 
     void sendPulse();
-    // Fast 1.2s telemetry while running so teammates glide smoothly on the exact same 3D railway track!
-    const intervalMs = screen === 'playing' ? 1200 : 4000;
+    // Fast 1.2s telemetry while playing, 1.8s on Game Over (so live teammates & Restart Squad sync instantly!), 4s in lobby
+    const intervalMs = screen === 'playing' ? 1200 : screen === 'gameover' ? 1800 : 4000;
     const timer = window.setInterval(() => void sendPulse(), intervalMs);
 
     return () => {
@@ -232,13 +232,16 @@ export const App: React.FC = () => {
     };
   }, [activeTeam?.code, screen, setActiveTeam, setTeamCountdownSec]);
 
-  // Send final team score heartbeat immediately when a run ends
+  // Send immediate heartbeat on run death OR instant rejoin so teammates NEVER go out of sync!
   useEffect(() => {
-    const wasPlaying = prevScreenRef.current === 'playing';
+    const prevScreen = prevScreenRef.current;
     prevScreenRef.current = screen;
-    if (wasPlaying && screen === 'gameover' && activeTeam?.code) {
-      const st = useGameStore.getState();
-      const member = getActiveMember(st);
+    if (!activeTeam?.code) return;
+
+    const st = useGameStore.getState();
+    const member = getActiveMember(st);
+
+    if (prevScreen === 'playing' && screen === 'gameover') {
       void sendTeamHeartbeat({
         code: activeTeam.code,
         memberName: member.name,
@@ -252,6 +255,22 @@ export const App: React.FC = () => {
         isRunning: false,
         isAlive: false,
         runFinishedScore: st.score,
+      }).then((res) => {
+        if (res.team) setActiveTeam(res.team);
+      });
+    } else if (prevScreen !== 'playing' && screen === 'playing') {
+      void sendTeamHeartbeat({
+        code: activeTeam.code,
+        memberName: member.name,
+        memberIndex: st.activeMemberIndex,
+        laneIndex: liveRunnerTelemetry.laneIndex,
+        yPos: liveRunnerTelemetry.yPos,
+        isSliding: false,
+        currentScore: st.score,
+        distanceM: st.distanceM,
+        coins: st.notesCollected,
+        isRunning: true,
+        isAlive: true,
       }).then((res) => {
         if (res.team) setActiveTeam(res.team);
       });

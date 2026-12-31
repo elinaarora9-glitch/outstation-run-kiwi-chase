@@ -19,14 +19,20 @@ function resolveMemberConfig(tm: TeamMember): BandMemberConfig {
   return byName || MEMBERS_CONFIG[0];
 }
 
+interface ResolvedSlotPos {
+  x: number;
+  z: number;
+}
+
 interface TeammateAvatarProps {
   teammate: TeamMember;
   slotIdx: number;
   physicsRef: React.MutableRefObject<RunnerPhysicsState>;
+  sharedSlotPositionsRef: React.MutableRefObject<ResolvedSlotPos[]>;
 }
 
 const TeammateAvatar3D: React.FC<TeammateAvatarProps> = React.memo(
-  ({ teammate, slotIdx, physicsRef }) => {
+  ({ teammate, slotIdx, physicsRef, sharedSlotPositionsRef }) => {
     const groupRef = useRef<THREE.Group>(null);
     const domWrapRef = useRef<HTMLDivElement>(null);
     const distBadgeRef = useRef<HTMLSpanElement>(null);
@@ -42,29 +48,58 @@ const TeammateAvatar3D: React.FC<TeammateAvatarProps> = React.memo(
       const delta = Math.min(0.05, rawDelta);
       const store = useGameStore.getState();
 
-      // Look up latest live teammate telemetry straight from Zustand store (no React re-render delay!)
+      // Read live teammate telemetry directly from Zustand store (zero React re-render delay)
       const latestTeam = store.activeTeam;
       const liveMate =
         latestTeam?.members.find((m) => m.playerId === teammate.playerId) || teammate;
 
       const myDist = store.distanceM;
-      const deltaMeters = Math.round(liveMate.distanceM - myDist);
-      // Forward down the track is -Z; trailing behind is +Z
-      const targetZ = -THREE.MathUtils.clamp(liveMate.distanceM - myDist, -6.5, 28);
+      const rawDeltaM = liveMate.distanceM - myDist;
+      const deltaMeters = Math.round(rawDeltaM);
+
+      // Forward down the railway track is -Z; trailing behind is +Z (clamped ahead of Kiwi at +1.98!)
+      let targetZ = -THREE.MathUtils.clamp(rawDeltaM, -1.35, 28);
 
       const mateLaneIdx = Math.max(0, Math.min(2, liveMate.laneIndex ?? 1));
+      const myLaneIdx = physicsRef.current?.laneIndex ?? 1;
+      const myX = LANES[myLaneIdx];
       let targetX = LANES[mateLaneIdx];
 
-      // If teammate is in the exact same lane and right beside us, offset gently so you run shoulder-to-shoulder cleanly
-      const myLaneIdx = physicsRef.current?.laneIndex ?? 1;
-      if (mateLaneIdx === myLaneIdx && Math.abs(targetZ) < 1.8) {
-        const sideSign = slotIdx % 2 === 0 ? 1 : -1;
-        targetX += sideSign * 0.62;
+      // 1. STRICT PERSONAL-SPACE SEPARATION FROM LOCAL RUNNER (Never clash or block your own character!)
+      if (Math.abs(targetZ) < 3.4 && Math.abs(targetX - myX) < 1.35) {
+        // Pick a clear lateral side that stays inside track bounds [-2.95, 2.95]
+        let preferredSign = slotIdx % 2 === 0 ? 1 : -1;
+        if (myX > 1.5) preferredSign = -1;
+        else if (myX < -1.5) preferredSign = 1;
+
+        targetX = THREE.MathUtils.clamp(myX + preferredSign * 1.45, -2.95, 2.95);
+
+        // Also keep a clean Z stagger so teammate never stands directly over your runner's face/torso
+        if (rawDeltaM >= 0) {
+          targetZ = Math.min(targetZ, -2.15 - slotIdx * 0.65);
+        } else {
+          targetZ = Math.min(-1.55 - slotIdx * 0.55, targetZ);
+        }
       }
+
+      // 2. PAIRWISE SEPARATION BETWEEN MULTIPLE TEAMMATES (No two teammates ever stack on each other!)
+      const prevSlots = sharedSlotPositionsRef.current;
+      for (let i = 0; i < slotIdx; i++) {
+        const other = prevSlots[i];
+        if (!other) continue;
+        const dx = targetX - other.x;
+        const dz = targetZ - other.z;
+        if (Math.abs(dz) < 2.2 && Math.abs(dx) < 1.15) {
+          const pushSign = dx >= 0 ? 1 : -1;
+          targetX = THREE.MathUtils.clamp(other.x + pushSign * 1.25, -2.95, 2.95);
+          targetZ -= 1.1;
+        }
+      }
+      prevSlots[slotIdx] = { x: targetX, z: targetZ };
 
       const targetY = Math.max(0, Math.min(6, liveMate.yPos || 0));
 
-      const lerpFactor = 1 - Math.exp(-7.5 * delta);
+      const lerpFactor = 1 - Math.exp(-8 * delta);
       groupRef.current.position.x = THREE.MathUtils.lerp(
         groupRef.current.position.x,
         targetX,
@@ -81,19 +116,18 @@ const TeammateAvatar3D: React.FC<TeammateAvatarProps> = React.memo(
         lerpFactor
       );
 
-      // Perspective-accurate scale for the 2D puppet billboard as teammate pulls ahead or falls behind
+      // Perspective scale (0.82x base so your own foreground runner is always crisp & dominant)
       const curZ = groupRef.current.position.z;
       const perspScale = THREE.MathUtils.clamp(
-        curZ < 0 ? 1 / (1 + -curZ * 0.062) : 1 + curZ * 0.045,
-        0.34,
-        1.14
+        curZ < 0 ? 0.84 / (1 + -curZ * 0.062) : 0.84,
+        0.32,
+        0.88
       );
       if (domWrapRef.current) {
         domWrapRef.current.style.transform = `scale(${perspScale.toFixed(3)})`;
-        domWrapRef.current.style.opacity = curZ < -24 ? '0.68' : '0.94';
+        domWrapRef.current.style.opacity = curZ < -22 ? '0.62' : '0.88';
       }
 
-      // Update floating distance gap text (+12m ahead / -4m behind / TIED) without React re-renders
       if (distBadgeRef.current && deltaMeters !== lastRenderedDeltaRef.current) {
         lastRenderedDeltaRef.current = deltaMeters;
         distBadgeRef.current.textContent =
@@ -104,13 +138,11 @@ const TeammateAvatar3D: React.FC<TeammateAvatarProps> = React.memo(
               : 'SIDE BY SIDE';
       }
 
-      // Gentle pulse on the emerald squad foot ring
       if (ringRef.current) {
         const s = 1 + Math.sin(state.clock.elapsedTime * 5 + slotIdx) * 0.08;
         ringRef.current.scale.set(s, s, 1);
       }
 
-      // Sync puppet animation state (sprint / jump / slide)
       const nextAct: PuppetActionMode = !liveMate.isAlive
         ? 'fall'
         : liveMate.isSliding
@@ -127,18 +159,18 @@ const TeammateAvatar3D: React.FC<TeammateAvatarProps> = React.memo(
     const initialLaneX = LANES[Math.max(0, Math.min(2, teammate.laneIndex ?? 1))];
 
     return (
-      <group ref={groupRef} position={[initialLaneX, 0, -2 - slotIdx * 1.4]}>
-        {/* Glowing Emerald Squad Foot Ring so teammates are unmistakably distinct from obstacles */}
+      <group ref={groupRef} position={[initialLaneX, 0, -2.4 - slotIdx * 1.3]}>
+        {/* Glowing Emerald Squad Foot Ring */}
         <mesh ref={ringRef} position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.52, 0.68, 24]} />
-          <meshBasicMaterial color="#00FF66" transparent opacity={0.85} side={THREE.DoubleSide} />
+          <ringGeometry args={[0.46, 0.62, 24]} />
+          <meshBasicMaterial color="#00FF66" transparent opacity={0.82} side={THREE.DoubleSide} />
         </mesh>
 
-        {/* Live Animated OutStation Band Member Puppet + Floating Squad Nameplate */}
+        {/* Live Animated OutStation Band Member Puppet + Floating Squad Nameplate (behind local player's z-index!) */}
         <Html
           center
-          position={[0, 1.38, 0]}
-          zIndexRange={[14, 0]}
+          position={[0, 1.34, 0]}
+          zIndexRange={[10, 0]}
           style={{ pointerEvents: 'none' }}
         >
           <div
@@ -171,14 +203,15 @@ const TeammateAvatar3D: React.FC<TeammateAvatarProps> = React.memo(
 );
 
 /**
- * Renders up to 4 live teammates running together on the EXACT SAME 3D railway track!
- * Zero collision with teammates — race shoulder-to-shoulder, overtake each other, and dodge the same trains!
+ * Renders up to 4 live teammates running together on the EXACT SAME 3D railway track
+ * with strict personal-space & pairwise separation so puppets NEVER clash or overlap!
  */
 export const TeammateRunners3D: React.FC<{
   physicsRef: React.MutableRefObject<RunnerPhysicsState>;
 }> = ({ physicsRef }) => {
   const screen = useGameStore((s) => s.screen);
   const activeTeam = useGameStore((s) => s.activeTeam);
+  const sharedSlotPositionsRef = useRef<ResolvedSlotPos[]>([]);
 
   if ((screen !== 'playing' && screen !== 'paused') || !activeTeam) {
     return null;
@@ -199,6 +232,7 @@ export const TeammateRunners3D: React.FC<{
           teammate={tm}
           slotIdx={idx}
           physicsRef={physicsRef}
+          sharedSlotPositionsRef={sharedSlotPositionsRef}
         />
       ))}
     </group>
