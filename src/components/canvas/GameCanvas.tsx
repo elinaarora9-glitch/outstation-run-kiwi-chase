@@ -18,6 +18,19 @@ export const GameCanvas: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
+
+      // Never steal keys while typing inside In-Game Chat, Team Squad, or Leaderboard inputs!
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
       const store = useGameStore.getState();
 
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {

@@ -3,6 +3,8 @@ import {
   Music,
   SkipForward,
   Camera,
+  MessageCircle,
+  Users,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -40,6 +42,9 @@ export const GameHUD: React.FC = () => {
   const shieldSec = useGameStore((s) => Math.ceil(s.activePowerUps.shield_powerup));
   const multiplierSec = useGameStore((s) => Math.ceil(s.activePowerUps.pick_multiplier));
   const trolleySec = useGameStore((s) => Math.ceil(s.trolleyActiveSec));
+  const activeTeam = useGameStore((s) => s.activeTeam);
+  const teamMultiplier = useGameStore((s) => s.teamMultiplier);
+  const unreadChatCount = useGameStore((s) => s.unreadChatCount);
 
   const state = useGameStore.getState();
   const activeMember = getActiveMember({ activeMemberIndex });
@@ -234,6 +239,24 @@ export const GameHUD: React.FC = () => {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              state.toggleChatDrawer(activeTeam ? 'team' : 'global');
+            }}
+            className="relative p-2 sm:p-2.5 rounded-xl bg-[#F4EAD5] hover:bg-[#EFE1C6] text-[#2B1810] border-2 border-[#2B1810] shadow-[2px_2px_0px_#2B1810]"
+            title="Live In-Game Chat"
+            aria-label="Live In-Game Chat"
+          >
+            <MessageCircle className="w-4 h-4 text-[#145A64]" />
+            {unreadChatCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#C83E2B] text-white text-[9px] font-black flex items-center justify-center border border-[#2B1810]">
+                {unreadChatCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
               state.toggleMiniSpotify();
             }}
             className="flex md:hidden p-2 rounded-xl bg-[#145A64] text-[#F4EAD5] border-2 border-[#2B1810] shadow-[2px_2px_0px_#2B1810]"
@@ -256,6 +279,59 @@ export const GameHUD: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* LIVE TEAM SQUAD TELEMETRY STRIP (Only shown when running together in a Team Squad!) */}
+      {activeTeam && (
+        <div className="relative z-10 w-full max-w-7xl mx-auto mt-1.5 flex justify-start pointer-events-none">
+          <div className="pointer-events-auto px-2.5 py-1.5 rounded-2xl bg-[#1A1615]/82 backdrop-blur-sm border-2 border-[#00FF66]/75 shadow-lg text-white max-w-[235px] sm:max-w-[270px]">
+            <div className="flex items-center justify-between gap-2 text-[10px]">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  state.toggleChatDrawer('team');
+                }}
+                className="font-poster text-[#00FF66] uppercase tracking-wide flex items-center gap-1 truncate hover:underline"
+                title="Open Team Chat"
+              >
+                <Users className="w-3 h-3 shrink-0" />
+                <span className="truncate">{activeTeam.name}</span>
+              </button>
+              <span className="px-1.5 py-0.2 rounded bg-[#00FF66] text-slate-950 font-black shrink-0">
+                ×{teamMultiplier.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="mt-1 space-y-0.5">
+              {activeTeam.members.slice(0, 5).map((m) => (
+                <div
+                  key={m.playerId}
+                  className="flex items-center justify-between gap-2 text-[10px] font-ticket"
+                >
+                  <span className="flex items-center gap-1 min-w-0 truncate">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        m.isRunning ? 'bg-[#00FF66]' : m.isOnline ? 'bg-amber-400' : 'bg-slate-500'
+                      }`}
+                    />
+                    <span className="truncate text-slate-100">{m.playerName}</span>
+                  </span>
+                  <span className="text-amber-300 font-bold shrink-0">
+                    {m.currentScore.toLocaleString()} • {m.distanceM}m
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-1 pt-1 border-t border-white/15 flex items-center justify-between text-[9px] font-ticket text-emerald-300">
+              <span>SQUAD TOTAL</span>
+              <strong className="text-[#00FF66]">
+                {activeTeam.combinedRunScore.toLocaleString()} pts
+              </strong>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* CENTER OF SCREEN IS 100% OPEN (No floating zone banner blocking the tracks or schedule board) */}
       <div className="my-auto" />

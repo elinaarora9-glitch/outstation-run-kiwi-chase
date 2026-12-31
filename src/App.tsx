@@ -1,10 +1,11 @@
-import React, { useEffect, Suspense, lazy } from 'react';
-import { Play, Home, RotateCcw, Volume2, VolumeX, Bell, Vibrate } from 'lucide-react';
+import React, { useEffect, useRef, Suspense, lazy } from 'react';
+import { Play, Home, RotateCcw, Volume2, VolumeX, Bell, Vibrate, Users } from 'lucide-react';
 import { GameCanvas } from './components/canvas/GameCanvas';
 import { HomeScreen } from './components/ui/HomeScreen';
 import { GameHUD } from './components/ui/GameHUD';
 import { GameOverModal } from './components/ui/GameOverModal';
 import { SpotifyDock } from './components/ui/SpotifyDock';
+import { ChatOverlay } from './components/ui/ChatOverlay';
 import { LotusCrownSVG } from './components/ui/LotusPosterFrame';
 import { useGameStore, getActiveMember } from './state/gameStore';
 import { handleSpotifyRedirectCallback } from './services/spotifyAuth';
@@ -13,6 +14,13 @@ import {
   autoSyncRunScoreToLeaderboard,
   fetchLeaderboardPage,
 } from './services/leaderboardService';
+import {
+  fetchTeamState,
+  getInviteTeamCodeFromUrl,
+  getSavedTeamCode,
+  saveTeamCode,
+  sendTeamHeartbeat,
+} from './services/teamService';
 
 const CharactersModal = lazy(() =>
   import('./components/ui/CharactersModal').then((m) => ({ default: m.CharactersModal }))
@@ -22,6 +30,9 @@ const LeaderboardModal = lazy(() =>
 );
 const SettingsModal = lazy(() =>
   import('./components/ui/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const TeamModal = lazy(() =>
+  import('./components/ui/TeamModal').then((m) => ({ default: m.TeamModal }))
 );
 
 export const App: React.FC = () => {
@@ -36,6 +47,15 @@ export const App: React.FC = () => {
   const setSpotifyStatus = useGameStore((s) => s.setSpotifyStatus);
   const incrementStreamCount = useGameStore((s) => s.incrementStreamCount);
   const hydrateCloudStreamCount = useGameStore((s) => s.hydrateCloudStreamCount);
+  const activeTeam = useGameStore((s) => s.activeTeam);
+  const teamCountdownSec = useGameStore((s) => s.teamCountdownSec);
+  const setActiveTeam = useGameStore((s) => s.setActiveTeam);
+  const setTeamCountdownSec = useGameStore((s) => s.setTeamCountdownSec);
+  const setPendingInviteTeamCode = useGameStore((s) => s.setPendingInviteTeamCode);
+  const setActiveModal = useGameStore((s) => s.setActiveModal);
+
+  const lastHandledTeamRunSessionRef = useRef<number>(-1);
+  const prevScreenRef = useRef(screen);
 
   useEffect(() => {
     const hadOAuthCode =
@@ -90,6 +110,140 @@ export const App: React.FC = () => {
       spotifyPlayer.stopBackgroundStreamTracker();
     };
   }, [incrementStreamCount, hydrateCloudStreamCount, setSpotifyStatus]);
+
+  // Auto-detect `?team=CODE` invite link or reconnect to saved Squad on startup
+  useEffect(() => {
+    const inviteCode = getInviteTeamCodeFromUrl();
+    if (inviteCode) {
+      setPendingInviteTeamCode(inviteCode);
+      setActiveModal('team');
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('team');
+        window.history.replaceState({}, document.title, url.toString());
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    const savedCode = getSavedTeamCode();
+    if (savedCode) {
+      void fetchTeamState(savedCode).then((res) => {
+        if (res.team) {
+          lastHandledTeamRunSessionRef.current = res.team.runSessionId;
+          setActiveTeam(res.team);
+        } else if (res.notFound) {
+          saveTeamCode(null);
+        }
+      });
+    }
+  }, [setActiveModal, setActiveTeam, setPendingInviteTeamCode]);
+
+  // Live Team Co-Op Heartbeat & Synchronized 3-2-1 Squad Run Countdown
+  useEffect(() => {
+    const teamCode = activeTeam?.code;
+    if (!teamCode) {
+      lastHandledTeamRunSessionRef.current = -1;
+      return;
+    }
+
+    if (lastHandledTeamRunSessionRef.current === -1 && activeTeam) {
+      lastHandledTeamRunSessionRef.current = activeTeam.runSessionId;
+    }
+
+    let countdownTimerId: number | null = null;
+
+    const handleSyncCheck = (
+      latestTeam: NonNullable<typeof activeTeam>,
+      serverTimeMs: number
+    ) => {
+      setActiveTeam(latestTeam);
+      if (
+        latestTeam.runSessionId > lastHandledTeamRunSessionRef.current &&
+        latestTeam.runStartedAt
+      ) {
+        lastHandledTeamRunSessionRef.current = latestTeam.runSessionId;
+        const startMs = Date.parse(latestTeam.runStartedAt);
+        const remainingMs = startMs - serverTimeMs;
+
+        // Launch synchronized squad run if triggered within the last 12 seconds!
+        if (remainingMs > -12_000) {
+          if (countdownTimerId !== null) window.clearInterval(countdownTimerId);
+          if (remainingMs <= 300) {
+            setTeamCountdownSec(0);
+            useGameStore.getState().startGame();
+          } else {
+            const targetLocalMs = Date.now() + remainingMs;
+            setTeamCountdownSec(Math.max(1, Math.ceil(remainingMs / 1000)));
+            countdownTimerId = window.setInterval(() => {
+              const left = targetLocalMs - Date.now();
+              if (left <= 0) {
+                if (countdownTimerId !== null) {
+                  window.clearInterval(countdownTimerId);
+                  countdownTimerId = null;
+                }
+                setTeamCountdownSec(0);
+                useGameStore.getState().startGame();
+              } else {
+                setTeamCountdownSec(Math.max(1, Math.ceil(left / 1000)));
+              }
+            }, 200);
+          }
+        }
+      }
+    };
+
+    const sendPulse = async () => {
+      if (document.visibilityState === 'hidden') return;
+      const st = useGameStore.getState();
+      const member = getActiveMember(st);
+      const isPlayingNow = st.screen === 'playing';
+      const res = await sendTeamHeartbeat({
+        code: teamCode,
+        memberName: member.name,
+        currentScore: isPlayingNow ? st.score : Math.max(st.score, 0),
+        distanceM: isPlayingNow ? st.distanceM : Math.max(st.distanceM, 0),
+        coins: st.notesCollected,
+        isRunning: isPlayingNow,
+        isAlive: st.screen !== 'gameover',
+      });
+      if (res.team) {
+        handleSyncCheck(res.team, res.serverTimeMs);
+      }
+    };
+
+    void sendPulse();
+    const intervalMs = screen === 'playing' ? 2800 : 4500;
+    const timer = window.setInterval(() => void sendPulse(), intervalMs);
+
+    return () => {
+      window.clearInterval(timer);
+      if (countdownTimerId !== null) window.clearInterval(countdownTimerId);
+    };
+  }, [activeTeam?.code, screen, setActiveTeam, setTeamCountdownSec]);
+
+  // Send final team score heartbeat immediately when a run ends
+  useEffect(() => {
+    const wasPlaying = prevScreenRef.current === 'playing';
+    prevScreenRef.current = screen;
+    if (wasPlaying && screen === 'gameover' && activeTeam?.code) {
+      const st = useGameStore.getState();
+      const member = getActiveMember(st);
+      void sendTeamHeartbeat({
+        code: activeTeam.code,
+        memberName: member.name,
+        currentScore: st.score,
+        distanceM: st.distanceM,
+        coins: st.notesCollected,
+        isRunning: false,
+        isAlive: false,
+        runFinishedScore: st.score,
+      }).then((res) => {
+        if (res.team) setActiveTeam(res.team);
+      });
+    }
+  }, [screen, activeTeam?.code, setActiveTeam]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#050711] text-white font-sans">
@@ -219,17 +373,39 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Synchronized 3-2-1 Team Squad Run Countdown Overlay */}
+      {teamCountdownSec > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm pointer-events-none select-none">
+          <div className="px-8 py-6 rounded-3xl bg-[#2B1810] border-4 border-[#00FF66] shadow-[0_0_50px_rgba(0,255,102,0.5)] text-center space-y-2">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#00FF66] text-slate-950 font-black text-xs uppercase">
+              <Users className="w-3.5 h-3.5" />
+              <span>{activeTeam?.name || 'SQUAD EXPRESS'} — LAUNCHING TOGETHER!</span>
+            </div>
+            <p className="font-poster text-7xl text-[#F2B705] leading-none drop-shadow-[0_4px_0_#000]">
+              {teamCountdownSec}
+            </p>
+            <p className="font-ticket text-xs text-emerald-300 font-bold">
+              GET READY TO RUN AS A TEAM!
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Game Over + Mission Progress & Shareable Instagram Story Score Card Modal */}
       {screen === 'gameover' && <GameOverModal />}
 
       {/* Official OutStation Spotify Stream Bar & Jukebox */}
       <SpotifyDock />
 
+      {/* Real-Time In-Game Global & Team Squad Chat */}
+      <ChatOverlay />
+
       {/* Lazy-Loaded Modals */}
       <Suspense fallback={null}>
         <CharactersModal />
         <LeaderboardModal />
         <SettingsModal />
+        <TeamModal />
       </Suspense>
     </div>
   );

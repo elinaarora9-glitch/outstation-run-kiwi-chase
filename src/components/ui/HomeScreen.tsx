@@ -4,6 +4,7 @@ import {
   Music,
   Trophy,
   Users,
+  MessageCircle,
   Settings,
   ChevronLeft,
   ChevronRight,
@@ -213,6 +214,39 @@ export const HomeScreen: React.FC = () => {
           >
             <Users className="w-3.5 h-3.5 text-[#C83E2B]" />
             <span>CARDS</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => state.setActiveModal('team')}
+            className={`px-2.5 py-1.5 rounded-xl border-2 border-[#2B1810] shadow-[2px_2px_0px_#2B1810] font-ticket text-[11px] font-bold flex items-center gap-1 ${
+              state.activeTeam
+                ? 'bg-[#00FF66] text-[#2B1810]'
+                : 'bg-[#F2B705] hover:bg-[#E0A800] text-[#2B1810]'
+            }`}
+            title="Play Together as a Team Squad (Co-Op)"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>
+              {state.activeTeam
+                ? `TEAM (${state.activeTeam.memberCount}/5)`
+                : 'TEAM'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => state.toggleChatDrawer()}
+            className="relative px-2.5 py-1.5 rounded-xl bg-[#F4EAD5] hover:bg-[#EFE1C6] text-[#2B1810] border-2 border-[#2B1810] shadow-[2px_2px_0px_#2B1810] font-ticket text-[11px] font-bold flex items-center gap-1"
+            title="Live Station & Team Chat"
+          >
+            <MessageCircle className="w-3.5 h-3.5 text-[#145A64]" />
+            <span className="hidden sm:inline">CHAT</span>
+            {state.unreadChatCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#C83E2B] text-white text-[9px] font-black flex items-center justify-center border border-[#2B1810]">
+                {state.unreadChatCount}
+              </span>
+            )}
           </button>
 
           <button

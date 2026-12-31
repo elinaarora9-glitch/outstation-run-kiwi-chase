@@ -7,6 +7,7 @@ import {
   autoSyncRunScoreToLeaderboard,
   syncStreamToLeaderboard,
 } from '../services/leaderboardService';
+import { TeamState } from '../services/teamService';
 
 export type ScreenMode = 'home' | 'playing' | 'paused' | 'gameover';
 export type PowerUpType =
@@ -62,9 +63,18 @@ export const MAX_RUN_SPEED = 22.0;
 
 interface GameStoreState {
   screen: ScreenMode;
-  activeModal: 'none' | 'characters' | 'leaderboard' | 'settings' | 'spotify';
+  activeModal: 'none' | 'characters' | 'leaderboard' | 'settings' | 'spotify' | 'team';
   cameraMode: CameraAngleMode;
   showMiniSpotify: boolean;
+
+  // Live In-Game Chat & Team Co-Op State
+  showChatDrawer: boolean;
+  activeChatTab: 'global' | 'team';
+  unreadChatCount: number;
+  activeTeam: TeamState | null;
+  teamMultiplier: number;
+  teamCountdownSec: number;
+  pendingInviteTeamCode: string | null;
 
   // Run Metrics
   score: number;
@@ -137,9 +147,19 @@ interface GameStoreState {
 
   // Actions
   setScreen: (screen: ScreenMode) => void;
-  setActiveModal: (modal: 'none' | 'characters' | 'leaderboard' | 'settings' | 'spotify') => void;
+  setActiveModal: (
+    modal: 'none' | 'characters' | 'leaderboard' | 'settings' | 'spotify' | 'team'
+  ) => void;
   cycleCameraMode: () => void;
   toggleMiniSpotify: () => void;
+  toggleChatDrawer: (tab?: 'global' | 'team') => void;
+  setChatDrawerOpen: (open: boolean, tab?: 'global' | 'team') => void;
+  setActiveChatTab: (tab: 'global' | 'team') => void;
+  incrementUnreadChat: (delta?: number) => void;
+  clearUnreadChat: () => void;
+  setActiveTeam: (team: TeamState | null) => void;
+  setTeamCountdownSec: (sec: number) => void;
+  setPendingInviteTeamCode: (code: string | null) => void;
   selectStartingMember: (index: number) => void;
   startGame: () => void;
   pauseGame: () => void;
@@ -291,6 +311,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   cameraMode: 'idol_34',
   showMiniSpotify: false,
 
+  showChatDrawer: false,
+  activeChatTab: 'global',
+  unreadChatCount: 0,
+  activeTeam: null,
+  teamMultiplier: 1.0,
+  teamCountdownSec: 0,
+  pendingInviteTeamCode: null,
+
   score: 0,
   bestScore: Number(localStorage.getItem('outstation_best_score') || '0'),
   distanceM: 0,
@@ -377,6 +405,43 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   toggleMiniSpotify: () => set({ showMiniSpotify: !get().showMiniSpotify }),
+
+  toggleChatDrawer: (tab) => {
+    const state = get();
+    const nextOpen = tab ? (state.showChatDrawer && state.activeChatTab === tab ? false : true) : !state.showChatDrawer;
+    set({
+      showChatDrawer: nextOpen,
+      activeChatTab: tab || state.activeChatTab,
+      unreadChatCount: nextOpen ? 0 : state.unreadChatCount,
+    });
+  },
+
+  setChatDrawerOpen: (open, tab) =>
+    set((s) => ({
+      showChatDrawer: open,
+      activeChatTab: tab || s.activeChatTab,
+      unreadChatCount: open ? 0 : s.unreadChatCount,
+    })),
+
+  setActiveChatTab: (activeChatTab) => set({ activeChatTab, unreadChatCount: 0 }),
+
+  incrementUnreadChat: (delta = 1) =>
+    set((s) => ({
+      unreadChatCount: s.showChatDrawer ? 0 : Math.min(99, s.unreadChatCount + Math.max(1, delta)),
+    })),
+
+  clearUnreadChat: () => set({ unreadChatCount: 0 }),
+
+  setActiveTeam: (team) =>
+    set((s) => ({
+      activeTeam: team,
+      teamMultiplier: team ? Math.max(1, team.teamMultiplier || 1) : 1.0,
+      activeChatTab: !team && s.activeChatTab === 'team' ? 'global' : s.activeChatTab,
+    })),
+
+  setTeamCountdownSec: (teamCountdownSec) => set({ teamCountdownSec }),
+
+  setPendingInviteTeamCode: (pendingInviteTeamCode) => set({ pendingInviteTeamCode }),
 
   selectStartingMember: (index) => {
     const clamped =
@@ -549,9 +614,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const targetProx = state.stumbles === 0 ? 0.22 : state.stumbles === 1 ? 0.84 : 1.0;
     const newProx = state.kiwiProximity + (targetProx - state.kiwiProximity) * Math.min(1, dt * 4);
 
-    // Real-time distance score: 1 point per metre * multiplier (+250 bonus on finishing a Trolley sequence)
-    const distancePoints = extraDistance * mult;
-    let missionBonusScore = trolleyJustFinished ? 250 * mult : 0;
+    // Real-time distance score: 1 point per metre * multiplier * Team Co-Op Multiplier (+250 bonus on finishing a Trolley sequence)
+    const effectiveMult = mult * (state.teamMultiplier || 1.0);
+    const distancePoints = extraDistance * effectiveMult;
+    let missionBonusScore = trolleyJustFinished ? 250 * effectiveMult : 0;
     let missionBonusCoins = 0;
     let completedMissionTitle = '';
 
