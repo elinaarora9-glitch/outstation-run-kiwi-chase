@@ -47,6 +47,13 @@ export const runnerControlsBridge = {
   slide: () => {},
 };
 
+/** Zero-allocation live 3D runner telemetry updated inside StationWorld's useFrame for same-track teammates */
+export const liveRunnerTelemetry = {
+  laneIndex: 1,
+  yPos: 0,
+  isSliding: false,
+};
+
 export const spotifyControllerBridge = {
   loadAndPlayTrack: (_spotifyUri: string) => {},
   togglePlay: () => {},
@@ -161,7 +168,7 @@ interface GameStoreState {
   setTeamCountdownSec: (sec: number) => void;
   setPendingInviteTeamCode: (code: string | null) => void;
   selectStartingMember: (index: number) => void;
-  startGame: () => void;
+  startGame: (sharedTrack?: { runSeed?: number; startZoneIndex?: number }) => void;
   pauseGame: () => void;
   resumeGame: () => void;
   endGame: () => void;
@@ -452,7 +459,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
   },
 
-  startGame: () => {
+  startGame: (sharedTrack) => {
     const state = get();
     const startMember = state.activeMemberIndex;
     const announcement = sfx.playStationAnnouncement();
@@ -465,12 +472,18 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       m.id === 'm_single_50' && !m.completed ? { ...m, progress: 0 } : m
     );
 
-    // Choose starting map: if user explicitly clicked a zone in the lobby, start in that zone (and consume the flag);
-    // otherwise pick a fresh random starting map different from the previous run so every new game has a new map!
+    // Choose starting map:
+    // 1. If launching a synchronized Team Squad Run, EVERY teammate uses the exact same startZoneIndex & runSeed!
+    // 2. Else if user explicitly clicked a zone in the lobby, start in that zone.
+    // 3. Otherwise pick a fresh random starting map different from the previous run.
     let startZoneIndex = STATION_ZONES.findIndex((z) => z.id === state.currentZoneId);
     if (startZoneIndex < 0) startZoneIndex = 0;
 
-    if (!state.hasUserSelectedZone) {
+    if (typeof sharedTrack?.startZoneIndex === 'number') {
+      startZoneIndex =
+        ((Math.floor(sharedTrack.startZoneIndex) % STATION_ZONES.length) + STATION_ZONES.length) %
+        STATION_ZONES.length;
+    } else if (!state.hasUserSelectedZone) {
       const candidateIndices = STATION_ZONES.map((_, i) => i).filter(
         (i) => i !== state.runStartZoneIndex
       );
@@ -479,7 +492,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     const startZoneCfg = STATION_ZONES[startZoneIndex] || STATION_ZONES[0];
-    const nextRunSeed = state.runSeed + 1 + Math.floor(Math.random() * 10000);
+    const nextRunSeed =
+      typeof sharedTrack?.runSeed === 'number' && sharedTrack.runSeed > 0
+        ? Math.floor(sharedTrack.runSeed)
+        : state.runSeed + 1 + Math.floor(Math.random() * 10000);
 
     set({
       screen: 'playing',

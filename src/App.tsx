@@ -7,7 +7,7 @@ import { GameOverModal } from './components/ui/GameOverModal';
 import { SpotifyDock } from './components/ui/SpotifyDock';
 import { ChatOverlay } from './components/ui/ChatOverlay';
 import { LotusCrownSVG } from './components/ui/LotusPosterFrame';
-import { useGameStore, getActiveMember } from './state/gameStore';
+import { useGameStore, getActiveMember, liveRunnerTelemetry } from './state/gameStore';
 import { handleSpotifyRedirectCallback } from './services/spotifyAuth';
 import { spotifyPlayer } from './services/spotifyPlayer';
 import {
@@ -169,10 +169,14 @@ export const App: React.FC = () => {
 
         // Launch synchronized squad run if triggered within the last 12 seconds!
         if (remainingMs > -12_000) {
+          const sharedTrack = {
+            runSeed: latestTeam.runSeed,
+            startZoneIndex: latestTeam.startZoneIndex,
+          };
           if (countdownTimerId !== null) window.clearInterval(countdownTimerId);
           if (remainingMs <= 300) {
             setTeamCountdownSec(0);
-            useGameStore.getState().startGame();
+            useGameStore.getState().startGame(sharedTrack);
           } else {
             const targetLocalMs = Date.now() + remainingMs;
             setTeamCountdownSec(Math.max(1, Math.ceil(remainingMs / 1000)));
@@ -184,7 +188,7 @@ export const App: React.FC = () => {
                   countdownTimerId = null;
                 }
                 setTeamCountdownSec(0);
-                useGameStore.getState().startGame();
+                useGameStore.getState().startGame(sharedTrack);
               } else {
                 setTeamCountdownSec(Math.max(1, Math.ceil(left / 1000)));
               }
@@ -202,6 +206,10 @@ export const App: React.FC = () => {
       const res = await sendTeamHeartbeat({
         code: teamCode,
         memberName: member.name,
+        memberIndex: st.activeMemberIndex,
+        laneIndex: liveRunnerTelemetry.laneIndex,
+        yPos: liveRunnerTelemetry.yPos,
+        isSliding: liveRunnerTelemetry.isSliding,
         currentScore: isPlayingNow ? st.score : Math.max(st.score, 0),
         distanceM: isPlayingNow ? st.distanceM : Math.max(st.distanceM, 0),
         coins: st.notesCollected,
@@ -214,7 +222,8 @@ export const App: React.FC = () => {
     };
 
     void sendPulse();
-    const intervalMs = screen === 'playing' ? 2800 : 4500;
+    // Fast 1.2s telemetry while running so teammates glide smoothly on the exact same 3D railway track!
+    const intervalMs = screen === 'playing' ? 1200 : 4000;
     const timer = window.setInterval(() => void sendPulse(), intervalMs);
 
     return () => {
@@ -233,6 +242,10 @@ export const App: React.FC = () => {
       void sendTeamHeartbeat({
         code: activeTeam.code,
         memberName: member.name,
+        memberIndex: st.activeMemberIndex,
+        laneIndex: liveRunnerTelemetry.laneIndex,
+        yPos: 0,
+        isSliding: false,
         currentScore: st.score,
         distanceM: st.distanceM,
         coins: st.notesCollected,
@@ -353,7 +366,7 @@ export const App: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={startGame}
+                  onClick={() => startGame()}
                   className="w-full py-2.5 rounded-xl bg-[#F2B705] hover:bg-[#E0A800] text-[#2B1810] border-[2.5px] border-[#2B1810] shadow-[3px_3px_0px_#2B1810] font-poster text-base flex items-center justify-center gap-2"
                 >
                   <RotateCcw className="w-4 h-4 text-[#C83E2B]" />

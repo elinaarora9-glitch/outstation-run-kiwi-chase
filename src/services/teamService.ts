@@ -11,6 +11,10 @@ export interface TeamMember {
   playerName: string;
   city: string;
   memberName: string;
+  memberIndex: number;
+  laneIndex: number;
+  yPos: number;
+  isSliding: boolean;
   currentScore: number;
   bestRunScore: number;
   distanceM: number;
@@ -29,6 +33,8 @@ export interface TeamState {
   isPublic: boolean;
   runSessionId: number;
   runStartedAt: string | null;
+  runSeed: number;
+  startZoneIndex: number;
   combinedRunScore: number;
   bestTeamScore: number;
   totalTeamScore: number;
@@ -274,6 +280,10 @@ export async function triggerTeamRunStart(params: {
 export async function sendTeamHeartbeat(params: {
   code: string;
   memberName: string;
+  memberIndex: number;
+  laneIndex: number;
+  yPos: number;
+  isSliding: boolean;
   currentScore: number;
   distanceM: number;
   coins: number;
@@ -293,6 +303,10 @@ export async function sendTeamHeartbeat(params: {
         playerName: identity.playerName,
         city: identity.city,
         memberName: params.memberName,
+        memberIndex: params.memberIndex,
+        laneIndex: params.laneIndex,
+        yPos: Number(params.yPos.toFixed(2)),
+        isSliding: params.isSliding,
         currentScore: Math.floor(params.currentScore),
         distanceM: Math.floor(params.distanceM),
         coins: Math.floor(params.coins),

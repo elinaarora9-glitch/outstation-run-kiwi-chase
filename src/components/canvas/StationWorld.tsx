@@ -3,9 +3,15 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { STATION_ZONES, StationZoneConfig, ZoneId } from '../../config/themes';
 import { MEMBERS_CONFIG } from '../../config/members';
-import { useGameStore, PowerUpType, runnerControlsBridge } from '../../state/gameStore';
+import {
+  useGameStore,
+  PowerUpType,
+  runnerControlsBridge,
+  liveRunnerTelemetry,
+} from '../../state/gameStore';
 import { RunnerModel, RunnerPhysicsState, LANES } from './RunnerModel';
 import { KiwiCatModel } from './KiwiCatModel';
+import { TeammateRunners3D } from './TeammateRunners3D';
 import { sfx } from '../../services/soundEffects';
 import {
   getTrackBedTexture,
@@ -133,6 +139,18 @@ const BACKGROUND_CHUNK_LENGTH = 20.0;
 const CLOUD_COUNT = 12;
 const TRAIN_ROOF_Y = 2.32;
 
+/** Deterministic PRNG (Mulberry32) so all teammates launching a synchronized Team Squad Run share the exact same railway track & obstacles! */
+function createSeededRng(seed: number): () => number {
+  let a = (Math.floor(seed) || 1) >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 const IndianRailwayTrainMesh: React.FC<{
   sideTex: THREE.CanvasTexture;
   frontTex: THREE.CanvasTexture;
@@ -245,6 +263,7 @@ export const StationWorld: React.FC = () => {
   const screen = useGameStore((s) => s.screen);
   const currentZoneId = useGameStore((s) => s.currentZoneId);
   const runSeed = useGameStore((s) => s.runSeed);
+  const rngRef = useRef<() => number>(Math.random);
   const activeMemberIndex = useGameStore((s) => s.activeMemberIndex);
   const nextMemberIndex = useGameStore((s) => s.nextMemberIndex);
   const kiwiPouncing = useGameStore((s) => s.kiwiPouncing);
@@ -583,11 +602,14 @@ export const StationWorld: React.FC = () => {
         collectibleTimer: 0,
         bgTrainZ: -80,
       };
+      const rng = createSeededRng(runSeed);
+      rngRef.current = rng;
+
       spawnerStateRef.current = {
-        patternCounter: Math.floor(Math.random() * 100),
-        lastSafeLane: Math.floor(Math.random() * 3),
-        nextPowerUpDistM: 85 + Math.floor(Math.random() * 35),
-        powerUpCycleIdx: Math.floor(Math.random() * 6),
+        patternCounter: Math.floor(rng() * 100),
+        lastSafeLane: Math.floor(rng() * 3),
+        nextPowerUpDistM: 85 + Math.floor(rng() * 35),
+        powerUpCycleIdx: Math.floor(rng() * 6),
       };
 
       const startZone = useGameStore.getState().currentZoneId;
@@ -608,7 +630,7 @@ export const StationWorld: React.FC = () => {
         'luggage_trolley',
       ];
 
-      // Fresh randomized obstacle placement, lane assignment, and 1-3 coach train lengths every new game!
+      // Seeded obstacle placement, lane assignment, and 1-3 coach train lengths (identical across teammates in a Squad Run!)
       let currentZ = -24;
       let prevSafeLane = 1;
       for (let row = 0; row < OBSTACLE_POOL_SIZE / 2; row++) {
@@ -617,18 +639,18 @@ export const StationWorld: React.FC = () => {
         const primaryObs = obstaclesRef.current[primaryIdx];
         const companionObs = obstaclesRef.current[companionIdx];
 
-        const safeLane = (prevSafeLane + 1 + Math.floor(Math.random() * 2)) % 3;
+        const safeLane = (prevSafeLane + 1 + Math.floor(rng() * 2)) % 3;
         prevSafeLane = safeLane;
         const blockedCandidates = [0, 1, 2].filter((l) => l !== safeLane);
         const primaryLane =
-          blockedCandidates[Math.floor(Math.random() * blockedCandidates.length)] ??
+          blockedCandidates[Math.floor(rng() * blockedCandidates.length)] ??
           (safeLane + 1) % 3;
 
         const kind =
-          allInitialKinds[Math.floor(Math.random() * allInitialKinds.length)];
+          allInitialKinds[Math.floor(rng() * allInitialKinds.length)];
         const isTrainKind =
           kind === 'stationary_train' || kind === 'moving_train' || kind === 'ramp_train';
-        const coachCount = isTrainKind ? 1 + Math.floor(Math.random() * 3) : 1;
+        const coachCount = isTrainKind ? 1 + Math.floor(rng() * 3) : 1;
 
         primaryObs.active = true;
         primaryObs.lane = primaryLane;
@@ -640,11 +662,11 @@ export const StationWorld: React.FC = () => {
 
         const otherBlockedLane =
           blockedCandidates.find((l) => l !== primaryLane) ?? (primaryLane + 1) % 3;
-        companionObs.active = row >= 2 && Math.random() < 0.65;
+        companionObs.active = row >= 2 && rng() < 0.65;
         companionObs.lane = otherBlockedLane;
         companionObs.z = currentZ;
         companionObs.kind =
-          allInitialKinds[Math.floor(Math.random() * 6)];
+          allInitialKinds[Math.floor(rng() * 6)];
         companionObs.coachCount = 1;
         companionObs.passed = false;
         companionObs.hornPlayed = false;
@@ -652,7 +674,7 @@ export const StationWorld: React.FC = () => {
         anchorCoinsToObstacleRow(row, primaryObs, safeLane, 0);
 
         const trainExtraLen = (coachCount - 1) * 8.0;
-        const randomGap = 24 + Math.floor(Math.random() * 7);
+        const randomGap = 24 + Math.floor(rng() * 7);
         currentZ -= randomGap + trainExtraLen;
       }
       setSegmentZoneVersion((v) => v + 1);
@@ -917,6 +939,11 @@ export const StationWorld: React.FC = () => {
     const runnerX = LANES[runnerLane];
     const isSliding = phys.slideTimer > 0;
 
+    // Publish live zero-allocation telemetry for same-track 3D teammates
+    liveRunnerTelemetry.laneIndex = runnerLane;
+    liveRunnerTelemetry.yPos = phys.y;
+    liveRunnerTelemetry.isSliding = isSliding;
+
     // Play rhythmic gravel footsteps or trolley rail clatter when on the ground
     if (phys.y <= phys.groundY + 0.08 && !isSliding) {
       sfx.playFootstep(store.trolleyActiveSec > 0);
@@ -983,7 +1010,8 @@ export const StationWorld: React.FC = () => {
           const rear = obsArr[oi].z - (obsArr[oi].coachCount - 1) * 8.0;
           if (rear < minRearZ) minRearZ = rear;
         }
-        const randJitter = Math.floor(Math.random() * 5);
+        const nextRng = rngRef.current;
+        const randJitter = Math.floor(nextRng() * 5);
         const baseGap =
           runTimeSec < 30
             ? 24 + randJitter
@@ -1035,38 +1063,38 @@ export const StationWorld: React.FC = () => {
             : phase3And4Kinds;
 
         if (isCompanionObstacle && primaryObs && primaryObs.z < -20) {
-          obs.active = runTimeSec >= 20 && Math.random() < 0.75;
+          obs.active = runTimeSec >= 20 && nextRng() < 0.75;
           obs.z = primaryObs.z;
           const safeLane = spawnerStateRef.current.lastSafeLane;
           const candidateLane = [0, 1, 2].find(
             (l) => l !== primaryObs.lane && l !== safeLane
           );
           obs.lane = candidateLane !== undefined ? candidateLane : (primaryObs.lane + 1) % 3;
-          obs.kind = pool[Math.floor(Math.random() * pool.length)];
+          obs.kind = pool[Math.floor(nextRng() * pool.length)];
           const compIsTrain =
             obs.kind === 'stationary_train' ||
             obs.kind === 'moving_train' ||
             obs.kind === 'ramp_train';
-          obs.coachCount = compIsTrain ? 1 + Math.floor(Math.random() * 2) : 1;
+          obs.coachCount = compIsTrain ? 1 + Math.floor(nextRng() * 2) : 1;
         } else {
           spawnerStateRef.current.patternCounter += 1;
           const nextSafe =
-            (spawnerStateRef.current.lastSafeLane + 1 + Math.floor(Math.random() * 2)) % 3;
+            (spawnerStateRef.current.lastSafeLane + 1 + Math.floor(nextRng() * 2)) % 3;
           spawnerStateRef.current.lastSafeLane = nextSafe;
 
           const blockedLanes = [0, 1, 2].filter((l) => l !== nextSafe);
           obs.active = true;
           obs.z = Math.min(-34, minRearZ - baseGap);
           obs.lane =
-            blockedLanes[Math.floor(Math.random() * blockedLanes.length)] ??
+            blockedLanes[Math.floor(nextRng() * blockedLanes.length)] ??
             (nextSafe + 1) % 3;
-          obs.kind = pool[Math.floor(Math.random() * pool.length)];
+          obs.kind = pool[Math.floor(nextRng() * pool.length)];
           const primIsTrain =
             obs.kind === 'stationary_train' ||
             obs.kind === 'moving_train' ||
             obs.kind === 'ramp_train';
           // Randomized train length: 1, 2, or 3 coupled coaches!
-          obs.coachCount = primIsTrain ? 1 + Math.floor(Math.random() * 3) : 1;
+          obs.coachCount = primIsTrain ? 1 + Math.floor(nextRng() * 3) : 1;
 
           // Anchor Subway-Surfers-style coin arc/line/curve directly over or around this newly spawned obstacle!
           anchorCoinsToObstacleRow(row, obs, nextSafe, store.distanceM);
@@ -2246,6 +2274,9 @@ export const StationWorld: React.FC = () => {
         physicsRef={runnerPhysics}
         cameraMode={cameraMode}
       />
+
+      {/* LIVE SAME-TRACK 3D TEAMMATE RUNNERS (Visible right beside/ahead of you when running in a Squad!) */}
+      <TeammateRunners3D physicsRef={runnerPhysics} />
 
       {/* MENACING KIWI THE SHADOW PANTHER-CAT CHASER */}
       <KiwiCatModel

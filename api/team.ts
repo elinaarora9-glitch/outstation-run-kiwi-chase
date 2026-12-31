@@ -18,6 +18,10 @@ export interface ServerTeamMember {
   playerName: string;
   city: string;
   memberName: string;
+  memberIndex: number;
+  laneIndex: number;
+  yPos: number;
+  isSliding: boolean;
   currentScore: number;
   bestRunScore: number;
   distanceM: number;
@@ -36,6 +40,8 @@ export interface ServerTeamState {
   isPublic: boolean;
   runSessionId: number;
   runStartedAt: string | null;
+  runSeed: number;
+  startZoneIndex: number;
   combinedRunScore: number;
   bestTeamScore: number;
   totalTeamScore: number;
@@ -54,6 +60,8 @@ interface TeamRow {
   is_public: boolean;
   run_session_id: number;
   run_started_at: string | Date | null;
+  run_seed?: number;
+  start_zone_index?: number;
   best_team_score: number;
   total_team_score: number;
   created_at: string | Date;
@@ -67,6 +75,10 @@ interface TeamMemberRow {
   player_name: string;
   city: string;
   member_name: string;
+  member_index?: number;
+  lane_index?: number;
+  y_pos?: number;
+  is_sliding?: boolean;
   current_score: number;
   best_run_score: number;
   distance_m: number;
@@ -173,6 +185,13 @@ async function ensureTeamSchema(sql: ReturnType<typeof neon>) {
   await sql`
     CREATE INDEX IF NOT EXISTS idx_team_members_code ON team_members (team_code, current_score DESC)
   `;
+  // Safe additive migrations for live same-track 3D teammate telemetry & shared squad track seed
+  await sql`ALTER TABLE teams ADD COLUMN IF NOT EXISTS run_seed INTEGER NOT NULL DEFAULT 1`;
+  await sql`ALTER TABLE teams ADD COLUMN IF NOT EXISTS start_zone_index INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS member_index INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS lane_index INTEGER NOT NULL DEFAULT 1`;
+  await sql`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS y_pos REAL NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS is_sliding BOOLEAN NOT NULL DEFAULT FALSE`;
   // Ensure chat_messages table exists so team system messages always succeed
   await sql`
     CREATE TABLE IF NOT EXISTS chat_messages (
@@ -234,6 +253,10 @@ async function buildTeamState(
       playerName: m.player_name,
       city: m.city,
       memberName: m.member_name,
+      memberIndex: Math.max(0, Math.min(4, Number(m.member_index ?? 0))),
+      laneIndex: Math.max(0, Math.min(2, Number(m.lane_index ?? 1))),
+      yPos: Number(m.y_pos ?? 0),
+      isSliding: Boolean(m.is_sliding),
       currentScore: Number(m.current_score || 0),
       bestRunScore: Number(m.best_run_score || 0),
       distanceM: Number(m.distance_m || 0),
@@ -275,6 +298,8 @@ async function buildTeamState(
         ? team.run_started_at.toISOString()
         : String(team.run_started_at)
       : null,
+    runSeed: Number(team.run_seed || 1),
+    startZoneIndex: Math.max(0, Math.min(6, Number(team.start_zone_index ?? 0))),
     combinedRunScore,
     bestTeamScore,
     totalTeamScore: Number(team.total_team_score || 0),
@@ -517,24 +542,29 @@ export default async function handler(req: any, res: any) {
       }
 
       if (action === 'start_run') {
-        // Synchronized 3-second countdown for the entire squad + reset current run scores for the new co-op run!
+        // Synchronized 3-second countdown + shared deterministic track seed & starting zone
+        // so ALL teammates run on the EXACT SAME 3D railway track together!
         const startTimeIso = new Date(Date.now() + 3000).toISOString();
+        const sharedRunSeed = Math.floor(1000 + Math.random() * 900000);
+        const sharedStartZoneIndex = Math.floor(Math.random() * 7);
         await sql`
           UPDATE team_members
-          SET current_score = 0, distance_m = 0, coins = 0, is_running = TRUE, is_alive = TRUE
+          SET current_score = 0, distance_m = 0, coins = 0, lane_index = 1, y_pos = 0, is_sliding = FALSE, is_running = TRUE, is_alive = TRUE
           WHERE team_code = ${code}
         `;
         await sql`
           UPDATE teams
           SET run_session_id = run_session_id + 1,
               run_started_at = ${startTimeIso}::timestamptz,
+              run_seed = ${sharedRunSeed},
+              start_zone_index = ${sharedStartZoneIndex},
               updated_at = NOW()
           WHERE code = ${code}
         `;
         await postTeamSystemChat(
           sql,
           code,
-          `🚂 ${playerName} started a LIVE SQUAD RUN! All teammates launching together in 3... 2... 1!`
+          `🚂 ${playerName} launched a LIVE SAME-TRACK SQUAD RUN! Launching together in 3... 2... 1!`
         );
         const team = await buildTeamState(sql, code);
         return res.status(200).json({ ok: true, serverTime: new Date().toISOString(), team });
@@ -544,6 +574,10 @@ export default async function handler(req: any, res: any) {
         const currentScore = Math.max(0, Math.floor(Number(body?.currentScore) || 0));
         const distanceM = Math.max(0, Math.floor(Number(body?.distanceM) || 0));
         const coins = Math.max(0, Math.floor(Number(body?.coins) || 0));
+        const memberIndex = Math.max(0, Math.min(4, Math.floor(Number(body?.memberIndex) || 0)));
+        const laneIndex = Math.max(0, Math.min(2, Math.floor(Number(body?.laneIndex ?? 1))));
+        const yPos = Math.max(0, Math.min(8, Number(body?.yPos) || 0));
+        const isSliding = Boolean(body?.isSliding);
         const isRunning = Boolean(body?.isRunning);
         const isAlive = body?.isAlive !== false;
         const runFinishedDelta = Math.max(0, Math.floor(Number(body?.runFinishedScore) || 0));
@@ -553,6 +587,10 @@ export default async function handler(req: any, res: any) {
           SET player_name = ${playerName},
               city = ${city},
               member_name = ${memberName},
+              member_index = ${memberIndex},
+              lane_index = ${laneIndex},
+              y_pos = ${yPos},
+              is_sliding = ${isSliding},
               current_score = ${currentScore},
               best_run_score = GREATEST(best_run_score, ${currentScore}),
               distance_m = ${distanceM},
