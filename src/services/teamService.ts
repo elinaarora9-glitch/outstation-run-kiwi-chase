@@ -57,11 +57,9 @@ export interface OpenTeamSummary {
 
 export interface TopTeamSummary {
   rank: number;
-  code: string;
   name: string;
   bestTeamScore: number;
   totalTeamScore: number;
-  isPublic: boolean;
   memberCount: number;
   maxMembers: number;
 }
@@ -162,7 +160,6 @@ export async function fetchTeamState(
 
 export async function createTeam(params: {
   teamName: string;
-  isPublic: boolean;
   memberName: string;
 }): Promise<{ ok: boolean; team?: TeamState; error?: string }> {
   const identity = getOrCreatePlayerIdentity();
@@ -177,7 +174,7 @@ export async function createTeam(params: {
         city: identity.city,
         memberName: params.memberName,
         teamName: params.teamName,
-        isPublic: params.isPublic,
+        isPublic: false,
       }),
       cache: 'no-store',
     });

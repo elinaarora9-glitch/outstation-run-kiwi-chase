@@ -11,7 +11,6 @@ import {
   Trophy,
   MessageCircle,
   Zap,
-  Globe,
   Lock,
   RefreshCw,
   Share2,
@@ -19,7 +18,6 @@ import {
 } from 'lucide-react';
 import { useGameStore, getActiveMember } from '../../state/gameStore';
 import {
-  OpenTeamSummary,
   TopTeamSummary,
   buildTeamInviteLink,
   createTeam,
@@ -33,11 +31,11 @@ import {
 import { getOrCreatePlayerIdentity } from '../../services/leaderboardService';
 
 /**
- * OutStation Squad Express — Live Co-Op Team Mode Modal
- * - Create a 2–5 player Squad (Public or Private) with a 6-character Invite Code & Share Link
- * - Join a friend's Squad by code or 1-tap join Open Public Squads
- * - Launch a Synchronized 3-2-1 Team Run Together and earn up to ×2.0 Co-Op Squad Multiplier
- * - View live teammates' running scores/distances and compete on the Global Top Teams Leaderboard
+ * OutStation Squad Express — Private Invite-Only Team Co-Op Mode Modal
+ * - All squads are strictly PRIVATE (invite-code / invite-link only — no public squad listing)
+ * - Create a private 2–5 player squad with a 6-character Invite Code & Share Link
+ * - Join a friend's squad using their Invite Code or Invite Link
+ * - Launch synchronized 3-2-1 Same-Track Team Runs and earn up to ×2.0 Co-Op Squad Multiplier
  */
 export const TeamModal: React.FC = () => {
   const activeModal = useGameStore((s) => s.activeModal);
@@ -49,11 +47,9 @@ export const TeamModal: React.FC = () => {
   const setChatDrawerOpen = useGameStore((s) => s.setChatDrawerOpen);
   const setPendingInviteTeamCode = useGameStore((s) => s.setPendingInviteTeamCode);
 
-  const [tab, setTab] = useState<'squad' | 'open' | 'top'>('squad');
+  const [tab, setTab] = useState<'squad' | 'top'>('squad');
   const [teamNameInput, setTeamNameInput] = useState('');
-  const [isPublic, setIsPublic] = useState(true);
   const [joinCodeInput, setJoinCodeInput] = useState('');
-  const [openTeams, setOpenTeams] = useState<OpenTeamSummary[]>([]);
   const [topTeams, setTopTeams] = useState<TopTeamSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -64,9 +60,8 @@ export const TeamModal: React.FC = () => {
   const identity = getOrCreatePlayerIdentity();
   const activeMember = getActiveMember({ activeMemberIndex });
 
-  const refreshDirectory = useCallback(async () => {
+  const refreshTopTeams = useCallback(async () => {
     const dir = await fetchOpenAndTopTeams();
-    setOpenTeams(dir.openTeams);
     setTopTeams(dir.topTeams);
   }, []);
 
@@ -91,7 +86,7 @@ export const TeamModal: React.FC = () => {
     if (activeModal !== 'team') return;
     setErrorMsg(null);
     setInfoMsg(null);
-    void refreshDirectory();
+    void refreshTopTeams();
     if (activeTeam) {
       void refreshMySquad();
     }
@@ -99,12 +94,12 @@ export const TeamModal: React.FC = () => {
     const timer = window.setInterval(() => {
       if (tab === 'squad' && useGameStore.getState().activeTeam) {
         void refreshMySquad();
-      } else {
-        void refreshDirectory();
+      } else if (tab === 'top') {
+        void refreshTopTeams();
       }
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [activeModal, activeTeam?.code, tab, refreshDirectory, refreshMySquad]);
+  }, [activeModal, activeTeam?.code, tab, refreshTopTeams, refreshMySquad]);
 
   if (activeModal !== 'team') return null;
 
@@ -114,7 +109,6 @@ export const TeamModal: React.FC = () => {
     setErrorMsg(null);
     const res = await createTeam({
       teamName: teamNameInput.trim() || `${identity.playerName}'s Express`,
-      isPublic,
       memberName: activeMember.name,
     });
     setBusy(false);
@@ -124,13 +118,15 @@ export const TeamModal: React.FC = () => {
     }
     setActiveTeam(res.team);
     setTeamNameInput('');
-    setInfoMsg(`Squad "${res.team.name}" created! Share code ${res.team.code} with friends.`);
+    setInfoMsg(
+      `Private Squad "${res.team.name}" created! Only friends with code ${res.team.code} can join.`
+    );
   };
 
   const handleJoinSquad = async (codeOverride?: string) => {
     const code = (codeOverride ?? joinCodeInput).trim().toUpperCase();
     if (!code) {
-      setErrorMsg('Enter a 6-letter Squad Code to join.');
+      setErrorMsg('Enter a 6-letter Squad Invite Code to join.');
       return;
     }
     setBusy(true);
@@ -158,7 +154,7 @@ export const TeamModal: React.FC = () => {
     setActiveTeam(null);
     setBusy(false);
     setInfoMsg('Left the squad.');
-    void refreshDirectory();
+    void refreshTopTeams();
   };
 
   const handleStartTogether = async () => {
@@ -173,7 +169,6 @@ export const TeamModal: React.FC = () => {
     if (res.team) {
       setActiveTeam(res.team);
     }
-    // Close modal so the synchronized 3-2-1 countdown overlay launches everyone together!
     setActiveModal('none');
   };
 
@@ -191,7 +186,7 @@ export const TeamModal: React.FC = () => {
   const handleShareInvite = async () => {
     if (!activeTeam) return;
     const link = buildTeamInviteLink(activeTeam.code);
-    const shareText = `Join my OutStation Run squad "${activeTeam.name}"! Code: ${activeTeam.code} 🚂🐾`;
+    const shareText = `Join my private OutStation Run squad "${activeTeam.name}"! Code: ${activeTeam.code} 🚂🐾`;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -230,10 +225,10 @@ export const TeamModal: React.FC = () => {
             </div>
             <div className="min-w-0">
               <h2 className="font-display font-black text-base sm:text-lg leading-tight">
-                Squad Express — Team Co-Op Mode
+                Squad Express — Private Team Co-Op
               </h2>
               <p className="text-[11px] text-[#00FF66]">
-                Run Together (2–5 Players) • Up to ×2.0 Squad Multiplier &amp; Team Chat
+                Invite-Only Squads (2–5 Friends) • Same Track • Up to ×2.0 Multiplier
               </p>
             </div>
           </div>
@@ -242,11 +237,11 @@ export const TeamModal: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                void refreshDirectory();
+                void refreshTopTeams();
                 void refreshMySquad();
               }}
               className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300"
-              title="Refresh Squads"
+              title="Refresh Squad"
             >
               <RefreshCw className="w-4 h-4" />
             </button>
@@ -260,44 +255,28 @@ export const TeamModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="mt-3 grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-950/90 border border-white/10">
+        {/* Navigation Tabs (Strictly My Squad + Top Teams — NO public open squad directory) */}
+        <div className="mt-3 grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-950/90 border border-white/10">
           <button
             type="button"
             onClick={() => setTab('squad')}
-            className={`py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all ${
+            className={`py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all ${
               tab === 'squad'
                 ? 'bg-[#00FF66] text-slate-950'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <Users className="w-3.5 h-3.5" />
-            <span>{activeTeam ? `My Squad (${activeTeam.memberCount}/5)` : 'My Squad'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setTab('open');
-              void refreshDirectory();
-            }}
-            className={`py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all ${
-              tab === 'open'
-                ? 'bg-[#F2B705] text-slate-950'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>Open ({openTeams.length})</span>
+            <Lock className="w-3.5 h-3.5" />
+            <span>{activeTeam ? `My Squad (${activeTeam.memberCount}/5)` : 'Private Squad'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => {
               setTab('top');
-              void refreshDirectory();
+              void refreshTopTeams();
             }}
-            className={`py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all ${
+            className={`py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all ${
               tab === 'top'
                 ? 'bg-amber-400 text-slate-950'
                 : 'text-slate-300 hover:text-white'
@@ -319,12 +298,11 @@ export const TeamModal: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAB 1: MY SQUAD ================= */}
+        {/* ================= TAB 1: PRIVATE MY SQUAD ================= */}
         {tab === 'squad' && (
           <div className="mt-3 space-y-3">
             {activeTeam ? (
               <>
-                {/* Active Team Banner + Invite Code + Multiplier */}
                 <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#145A64]/60 to-slate-950 border border-[#00FF66]/50 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -332,8 +310,9 @@ export const TeamModal: React.FC = () => {
                         <h3 className="font-display font-black text-base text-white">
                           {activeTeam.name}
                         </h3>
-                        <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-slate-200">
-                          {activeTeam.isPublic ? 'Public' : 'Private'}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-[10px] font-bold text-amber-300">
+                          <Lock className="w-2.5 h-2.5" />
+                          Private
                         </span>
                       </div>
                       <p className="text-[11px] text-emerald-300 mt-0.5">
@@ -353,11 +332,11 @@ export const TeamModal: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Invite Code & Share Buttons */}
+                  {/* Private Invite Code & Share Buttons */}
                   <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/80 border border-white/10">
                     <div>
                       <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                        Squad Invite Code
+                        Private Invite Code (Share Only With Friends)
                       </span>
                       <span className="font-mono font-black text-lg tracking-[0.2em] text-[#F2B705]">
                         {activeTeam.code}
@@ -387,7 +366,7 @@ export const TeamModal: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Primary Launch Synchronized Team Run CTA */}
+                  {/* Primary Launch Synchronized Same-Track Team Run CTA */}
                   <button
                     type="button"
                     disabled={busy}
@@ -501,11 +480,11 @@ export const TeamModal: React.FC = () => {
               </>
             ) : (
               <>
-                {/* Join by Code Card */}
+                {/* Join by Private Invite Code Card */}
                 <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-white/15 space-y-2.5">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                     <LogIn className="w-3.5 h-3.5" />
-                    Join a Friend&apos;s Squad by Code
+                    Join a Friend&apos;s Private Squad by Code
                   </span>
                   <div className="flex gap-2">
                     <input
@@ -527,66 +506,45 @@ export const TeamModal: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Create New Squad Card */}
+                {/* Create New Private Squad Card */}
                 <form
                   onSubmit={handleCreateSquad}
                   className="p-3.5 rounded-2xl bg-slate-950/85 border border-[#00FF66]/40 space-y-2.5"
                 >
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#00FF66] flex items-center gap-1.5">
-                    <Plus className="w-3.5 h-3.5" />
-                    Create Your Own Squad (2–5 Players)
-                  </span>
-                  <input
-                    type="text"
-                    value={teamNameInput}
-                    onChange={(e) => setTeamNameInput(e.target.value)}
-                    placeholder={`Squad Name (e.g. ${identity.playerName}'s Express)`}
-                    maxLength={28}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00FF66]"
-                  />
-
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setIsPublic(true)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 border ${
-                          isPublic
-                            ? 'bg-[#00FF66]/20 border-[#00FF66] text-[#00FF66]'
-                            : 'bg-slate-900 border-white/10 text-slate-400'
-                        }`}
-                      >
-                        <Globe className="w-3 h-3" />
-                        <span>Open Public</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsPublic(false)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 border ${
-                          !isPublic
-                            ? 'bg-amber-400/20 border-amber-400 text-amber-300'
-                            : 'bg-slate-900 border-white/10 text-slate-400'
-                        }`}
-                      >
-                        <Lock className="w-3 h-3" />
-                        <span>Invite Only</span>
-                      </button>
-                    </div>
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#00FF66] flex items-center gap-1.5">
+                      <Plus className="w-3.5 h-3.5" />
+                      Create a Private Squad (2–5 Friends)
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-[10px] font-bold text-amber-300">
+                      <Lock className="w-2.5 h-2.5" />
+                      Invite Only
+                    </span>
+                  </div>
 
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={teamNameInput}
+                      onChange={(e) => setTeamNameInput(e.target.value)}
+                      placeholder={`Squad Name (e.g. ${identity.playerName}'s Express)`}
+                      maxLength={28}
+                      className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00FF66]"
+                    />
                     <button
                       type="submit"
                       disabled={busy}
-                      className="px-4 py-2 rounded-xl bg-[#F2B705] hover:bg-[#E0A800] disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-1"
+                      className="px-4 py-2 rounded-xl bg-[#F2B705] hover:bg-[#E0A800] disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1 shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Create Squad</span>
+                      <span>Create Private Squad</span>
                     </button>
                   </div>
 
                   <p className="text-[10px] text-slate-400">
-                    🤝 Team Co-Op Bonus: 2 running = <strong>×1.25</strong>, 3 ={' '}
-                    <strong>×1.50</strong>, 4 = <strong>×1.75</strong>, full 5-player OutStation
-                    squad = <strong>×2.00</strong> score!
+                    🔒 Squads are strictly private — only friends with your 6-letter code or invite
+                    link can join. Co-Op Bonus: 2 running = <strong>×1.25</strong>, 3 ={' '}
+                    <strong>×1.50</strong>, 4 = <strong>×1.75</strong>, 5 = <strong>×2.00</strong>!
                   </p>
                 </form>
               </>
@@ -594,52 +552,7 @@ export const TeamModal: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAB 2: OPEN PUBLIC SQUADS ================= */}
-        {tab === 'open' && (
-          <div className="mt-3 space-y-2">
-            {openTeams.length === 0 ? (
-              <div className="p-6 rounded-2xl bg-slate-950/60 border border-white/10 text-center space-y-1.5">
-                <Globe className="w-7 h-7 text-[#F2B705] mx-auto" />
-                <p className="text-sm font-bold text-white">No open squads waiting right now!</p>
-                <p className="text-xs text-slate-400">
-                  Switch to <strong>My Squad</strong> to create a public squad and others can jump
-                  in with 1 tap.
-                </p>
-              </div>
-            ) : (
-              openTeams.map((t) => (
-                <div
-                  key={t.code}
-                  className="p-3 rounded-2xl bg-slate-950/80 border border-white/10 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <p className="font-display font-bold text-sm text-white truncate">{t.name}</p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Code <strong className="text-[#F2B705]">{t.code}</strong> • {t.memberCount}/
-                      {t.maxMembers} runners
-                      {t.activeRunners > 0 && (
-                        <span className="text-[#00FF66] font-bold">
-                          {' '}
-                          • {t.activeRunners} running live
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy || activeTeam?.code === t.code}
-                    onClick={() => void handleJoinSquad(t.code)}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#00FF66] hover:bg-[#1ed760] disabled:opacity-40 text-slate-950 font-black text-xs shrink-0"
-                  >
-                    {activeTeam?.code === t.code ? 'Joined' : 'Join'}
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {/* ================= TAB 3: TOP TEAMS LEADERBOARD ================= */}
+        {/* ================= TAB 2: TOP TEAMS LEADERBOARD (NO INVITE CODES SHOWN!) ================= */}
         {tab === 'top' && (
           <div className="mt-3 space-y-2">
             {topTeams.length === 0 ? (
@@ -647,15 +560,15 @@ export const TeamModal: React.FC = () => {
                 <Trophy className="w-7 h-7 text-amber-400 mx-auto" />
                 <p className="text-sm font-bold text-white">No squad scores recorded yet!</p>
                 <p className="text-xs text-slate-400">
-                  Form a squad and finish a run together to claim #1 on the Global Top Teams board!
+                  Form a private squad with friends and run together to claim #1 on Top Teams!
                 </p>
               </div>
             ) : (
               topTeams.map((t) => (
                 <div
-                  key={t.code}
+                  key={`${t.rank}_${t.name}`}
                   className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
-                    activeTeam?.code === t.code
+                    activeTeam?.name === t.name
                       ? 'bg-[#00FF66]/10 border-[#00FF66]'
                       : 'bg-slate-950/75 border-white/10'
                   }`}
@@ -677,7 +590,7 @@ export const TeamModal: React.FC = () => {
                     <div className="min-w-0">
                       <p className="font-display font-bold text-sm text-white truncate">{t.name}</p>
                       <p className="text-[10px] text-slate-400">
-                        {t.memberCount}/{t.maxMembers} players • Code {t.code}
+                        {t.memberCount}/{t.maxMembers} players • Private Squad
                       </p>
                     </div>
                   </div>

@@ -351,39 +351,12 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      // Open Public Squads (with open slots & active recently) + Top Teams Worldwide
-      const openRows = (await sql`
-        SELECT
-          t.code,
-          t.name,
-          t.best_team_score,
-          t.updated_at,
-          COUNT(tm.player_key)::int AS member_count,
-          COUNT(*) FILTER (WHERE tm.is_running AND tm.last_heartbeat > NOW() - INTERVAL '35 seconds')::int AS active_runners
-        FROM teams t
-        LEFT JOIN team_members tm ON tm.team_code = t.code
-        WHERE t.is_public = TRUE
-          AND t.updated_at > NOW() - INTERVAL '48 hours'
-        GROUP BY t.code
-        HAVING COUNT(tm.player_key) > 0 AND COUNT(tm.player_key) < ${MAX_TEAM_MEMBERS}
-        ORDER BY active_runners DESC, t.updated_at DESC
-        LIMIT 25
-      `) as Array<{
-        code: string;
-        name: string;
-        best_team_score: number;
-        member_count: number;
-        active_runners: number;
-        updated_at: string | Date;
-      }>;
-
+      // All squads are strictly private (invite-code only) — never list open public teams or expose invite codes!
       const topRows = (await sql`
         SELECT
-          t.code,
           t.name,
           t.best_team_score,
           t.total_team_score,
-          t.is_public,
           COUNT(tm.player_key)::int AS member_count
         FROM teams t
         LEFT JOIN team_members tm ON tm.team_code = t.code
@@ -392,32 +365,21 @@ export default async function handler(req: any, res: any) {
         ORDER BY t.best_team_score DESC, t.updated_at DESC
         LIMIT 50
       `) as Array<{
-        code: string;
         name: string;
         best_team_score: number;
         total_team_score: string | number;
-        is_public: boolean;
         member_count: number;
       }>;
 
       return res.status(200).json({
         ok: true,
         serverTime: new Date().toISOString(),
-        openTeams: openRows.map((r) => ({
-          code: r.code,
-          name: r.name,
-          bestTeamScore: Number(r.best_team_score || 0),
-          memberCount: Number(r.member_count || 0),
-          maxMembers: MAX_TEAM_MEMBERS,
-          activeRunners: Number(r.active_runners || 0),
-        })),
+        openTeams: [],
         topTeams: topRows.map((r, idx) => ({
           rank: idx + 1,
-          code: r.code,
           name: r.name,
           bestTeamScore: Number(r.best_team_score || 0),
           totalTeamScore: Number(r.total_team_score || 0),
-          isPublic: Boolean(r.is_public),
           memberCount: Number(r.member_count || 0),
           maxMembers: MAX_TEAM_MEMBERS,
         })),
@@ -436,7 +398,8 @@ export default async function handler(req: any, res: any) {
       if (action === 'create') {
         const teamName =
           sanitizeText(body?.teamName || `${playerName}'s Squad`, 28) || 'OutStation Express';
-        const isPublic = body?.isPublic !== false;
+        // Every team is strictly private (invite-code / invite-link only)
+        const isPublic = false;
 
         let code = generateTeamCode();
         for (let attempt = 0; attempt < 5; attempt++) {
